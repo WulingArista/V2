@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tes Fondasi Supabase</title>
+<style>
+body{font-family:Segoe UI,Arial,sans-serif;max-width:720px;margin:20px auto;padding:0 14px;background:#f1f5f9;color:#0f172a}
+h1{font-size:20px}
+.card{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 6px rgba(0,0,0,.08)}
+button{border:0;border-radius:8px;padding:10px 14px;font-weight:700;background:#2563eb;color:#fff;cursor:pointer;margin:4px 4px 4px 0}
+input{padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin:4px 0;width:100%;box-sizing:border-box}
+pre{background:#0f172a;color:#e2e8f0;padding:10px;border-radius:8px;overflow:auto;font-size:12px;white-space:pre-wrap}
+.bad{color:#dc2626;font-weight:800}
+</style></head><body>
+<h1>Tes Fondasi Supabase</h1>
+<div id="info" class="card">Memuat konfigurasi...</div>
+
+<div class="card"><b>Tes 1: tanpa login</b><br>
+<button onclick="tesAnon()">Jalankan</button><pre id="out1"></pre></div>
+
+<div class="card"><b>Tes 2: login staf</b><br>
+<input id="em" type="email" placeholder="Email akun" autocomplete="username">
+<input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+<button onclick="masuk()">Masuk</button><button onclick="keluar()" style="background:#64748b">Keluar</button>
+<pre id="out2"></pre></div>
+
+<div class="card"><b>Tes 3: kecepatan</b><br>
+<button onclick="tesCepat()">Ukur 5 kali</button><pre id="out3"></pre></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0"></script>
+<script>
+var db = null;
+function g(id) { return document.getElementById(id); }
+function ms(t) { return Math.round(performance.now() - t) + ' ms'; }
+
+(function() {
+  var kode = (new URLSearchParams(location.search).get('dealer') || '').toUpperCase().trim();
+  fetch('../config.json?t=' + Date.now())
+    .then(function(r) { return r.json(); })
+    .then(function(c) {
+      var d = c[kode];
+      if (!d || !d.supabaseUrl || !d.supabaseKey) { g('info').innerHTML = '<span class="bad">Kode dealer "' + kode + '" tidak ada di config.json (pakai ?dealer=LPG)</span>'; return; }
+      db = window.supabase.createClient(d.supabaseUrl, d.supabaseKey);
+      g('info').innerHTML = 'Dealer: <b>' + d.nama + '</b><br>Project: ' + d.supabaseUrl;
+    })
+    .catch(function(e) { g('info').innerHTML = '<span class="bad">Gagal membaca config.json: ' + e.message + '</span>'; });
+})();
+
+async function tesAnon() {
+  if (!db) return;
+  var o = [], t;
+  t = performance.now();
+  var a = await db.from('pengaturan').select('kunci').limit(50);
+  o.push('Pengaturan publik: ' + (a.error ? 'GAGAL: ' + a.error.message : 'OK, ' + a.data.length + ' baris') + ' (' + ms(t) + ')');
+  t = performance.now();
+  var b = await db.from('jenis_service').select('nama').limit(50);
+  o.push('Jenis service aktif: ' + (b.error ? 'GAGAL: ' + b.error.message : 'OK, ' + b.data.length + ' baris') + ' (' + ms(t) + ')');
+  t = performance.now();
+  var c = await db.from('bookings').select('id').limit(1);
+  o.push('Booking tanpa login: ' + (c.error ? 'DITOLAK (benar): ' + c.error.message : (c.data.length ? 'BOCOR! data terbaca' : 'kosong (aman)')) + ' (' + ms(t) + ')');
+  g('out1').textContent = o.join('\n');
+}
+
+async function masuk() {
+  if (!db) return;
+  var r = await db.auth.signInWithPassword({ email: g('em').value.trim(), password: g('pw').value });
+  if (r.error) { g('out2').textContent = 'GAGAL masuk: ' + r.error.message; return; }
+  var o = ['Masuk OK: ' + r.data.user.email];
+  var p = await db.from('profiles').select('username,nama,role,aktif').eq('id', r.data.user.id).maybeSingle();
+  o.push(p.error ? 'Profil GAGAL: ' + p.error.message : (p.data ? 'Profil: ' + JSON.stringify(p.data) : 'Profil TIDAK ADA (jalankan langkah 3)'));
+  var s = await db.from('pengaturan').select('kunci', { count: 'exact', head: true });
+  o.push('Pengaturan terbaca: ' + (s.error ? s.error.message : s.count + ' baris'));
+  var b = await db.from('bookings').select('id', { count: 'exact', head: true });
+  o.push('Booking terbaca: ' + (b.error ? b.error.message : b.count + ' baris'));
+  g('out2').textContent = o.join('\n');
+}
+
+async function keluar() {
+  if (!db) return;
+  await db.auth.signOut();
+  g('out2').textContent = 'Sudah keluar.';
+}
+
+async function tesCepat() {
+  if (!db) return;
+  var w = [];
+  for (var i = 0; i < 5; i++) {
+    var t = performance.now();
+    await db.from('pengaturan').select('kunci').limit(1);
+    w.push(Math.round(performance.now() - t));
+  }
+  var u = w.slice().sort(function(a, b) { return a - b; });
+  g('out3').textContent = 'Waktu tiap panggilan (ms): ' + w.join(', ') + '\nTercepat: ' + u[0] + ' ms, tengah: ' + u[2] + ' ms\n(Panggilan pertama biasanya lebih lambat karena membuka koneksi.)';
+}
+</script>
+</body></html>
