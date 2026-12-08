@@ -1,7 +1,7 @@
 {
   "LPG": {
     "nama": "Wuling Arista Lampung (STAGING)",
-    "supabaseUrl": "https://GANTI.supabase.co",
+    "supabaseUrl": "https://pujruroyfceakoqblzgo.supabase.co/rest/v1/",
     "supabaseKey": "sb_publishable_GANTI"
   }
 }
